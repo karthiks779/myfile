@@ -594,7 +594,7 @@ document.addEventListener(
 e=>{
 
 let k =
- e.key.toLowerCase();
+ e.key;
 
 if(k==="k")
 next();
@@ -606,7 +606,45 @@ if(k==="b"){
     e.preventDefault();
     copyAiAnswer();
 }
+if(k==="F2")
+{
 
+        // Separate function to handle the F2 shortcut key press
+
+        // Core speech function that works for both the button and the shortcut key
+            const textarea = document.getElementById('prompt');
+            
+            // Extract the text that the user highlighted/selected
+             selectedText = textarea.value.substring(textarea.selectionStart, textarea.selectionEnd);
+
+            // Check if the selection is empty
+
+
+            // Cancel any ongoing speech before starting a new one
+            //window.speechSynthesis.cancel();
+
+            // Create a new speech utterance
+            const utterance = new SpeechSynthesisUtterance(selectedText);
+
+            // Configurations
+            utterance.rate = 1.0;  // Speed (0.1 to 10)
+            utterance.pitch = 1.0; // Pitch (0 to 2)
+          
+            // Speak the selection
+            
+           // window.speechSynthesis.speak(utterance);
+            selectedText=selectedText.split(" ");
+            selectedText.forEach((wd, i) => {
+                
+                setTimeout(() => { 
+        const u = new SpeechSynthesisUtterance(wd);
+         window.speechSynthesis.speak(u);
+                }, i * 500); // 800ms gap between words
+            });
+            
+        
+        
+}
 if(k===" "){
 
 e.preventDefault();
