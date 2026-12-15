@@ -271,16 +271,32 @@ async function sendMessage(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
-        model:'openai',
+        model:'gpt-6-luna',
         messages:[{role:'user',content:prompt}]
       })
     });
 
-    if(!response.ok){
-      throw new Error('The AI service returned HTTP '+response.status+'.');
+    const responseBody=await response.text();
+    let data;
+
+    try{
+      data=responseBody?JSON.parse(responseBody):{};
+    }catch{
+      data={};
     }
 
-    const data=await response.json();
+    if(!response.ok){
+      const detail=data?.error?.message||
+        data?.error||
+        data?.message||
+        responseBody||
+        'No error details were provided.';
+
+      throw new Error(
+        'The AI service returned HTTP '+response.status+': '+detail
+      );
+    }
+
     const answer=data?.choices?.[0]?.message?.content||
       data?.choices?.[0]?.text||
       data?.text||
