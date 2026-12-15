@@ -267,11 +267,10 @@ async function sendMessage(){
   output.textContent='Thinking...';
 
   try{
-    const response=await fetch('https://text.pollinations.ai/openai',{
+    const response=await fetch('https://text.pollinations.ai/',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
-        model:'gpt-6-luna',
         messages:[{role:'user',content:prompt}]
       })
     });
@@ -297,10 +296,11 @@ async function sendMessage(){
       );
     }
 
-    const answer=data?.choices?.[0]?.message?.content||
+    const answer=(typeof data==='string'?data:
+      data?.choices?.[0]?.message?.content||
       data?.choices?.[0]?.text||
       data?.text||
-      '';
+      responseBody).trim();
 
     if(!answer.trim()){
       throw new Error('The AI returned an empty response.');
