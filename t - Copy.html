@@ -90,6 +90,8 @@ label{
   <h2>Ollama + TTS</h2>
 
   <button onclick="window.location.reload()">Refresh Page</button>
+  <p>Run <code>node server.js</code> on this computer, then open
+    <code>http://127.0.0.1:3000</code>.</p>
 
   <textarea id="prompt"
     placeholder="Ask Ollama anything..."></textarea>
@@ -183,23 +185,19 @@ async function sendMessage(){
   output.textContent='Thinking...';
 
   try{
-    const response=await fetch('http://localhost:11434/api/chat',{
+    const response=await fetch('/api/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        model:'qwen2.5-coder:7b',
-        messages:[{role:'user',content:prompt}],
-        stream:false
-      })
+      body:JSON.stringify({prompt})
     });
 
+    const data=await response.json();
+
     if(!response.ok){
-      const detail=await response.text();
-      throw new Error('Ollama returned HTTP '+response.status+
-        (detail?': '+detail:''));
+      throw new Error(data.error||
+        'The local AI server returned HTTP '+response.status+'.');
     }
 
-    const data=await response.json();
     const answer=data?.message?.content;
 
     if(typeof answer!=='string'||!answer.trim()){
