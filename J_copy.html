@@ -56,6 +56,31 @@
     const send = document.getElementById("send");
     const responseBox = document.getElementById("response");
 
+    async function requestPublicFallback(message) {
+      const response = await fetch("https://text.pollinations.ai/openai", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          model: "openai-fast",
+          messages: [{role: "user", content: message}],
+          temperature: 0.7,
+          max_tokens: 300
+        })
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.error?.message || `HTTP ${response.status}`);
+      }
+
+      const reply = data?.choices?.[0]?.message?.content;
+      if (typeof reply !== "string" || !reply.trim()) {
+        throw new Error("The fallback model returned no displayable text.");
+      }
+
+      return reply.trim();
+    }
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
 
@@ -68,20 +93,28 @@
       responseBox.textContent = "Thinking...";
 
       try {
-        const response = await fetch("/api/openrouter-chat", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({prompt: message})
-        });
-        const data = await response.json().catch(() => null);
+        let reply = "";
 
-        if (!response.ok) {
-          throw new Error(data?.error || `HTTP ${response.status}`);
-        }
+        try {
+          const response = await fetch("/api/openrouter-chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({prompt: message})
+          });
+          const data = await response.json().catch(() => null);
 
-        const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
-        if (!reply) {
-          throw new Error("The model returned no displayable text.");
+          if (!response.ok) {
+            throw new Error(data?.error || `HTTP ${response.status}`);
+          }
+
+          const serverReply = typeof data?.reply === "string" ? data.reply.trim() : "";
+          if (!serverReply) {
+            throw new Error("The model returned no displayable text.");
+          }
+
+          reply = serverReply;
+        } catch (serverError) {
+          reply = await requestPublicFallback(message);
         }
 
         responseBox.textContent = reply;
