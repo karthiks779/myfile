@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,6 +36,15 @@
       opacity: 0.6;
     }
 
+    /*#response {
+      margin-top: 16px;
+      padding: 16px;
+      border: 1px solid #ddd;
+      background: #f9f9f9;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }*/
+
     #response.error {
       color: #b42318;
     }
@@ -51,34 +61,27 @@
   <div id="response" role="status" aria-live="polite"></div>
 
   <script>
+    const API_KEY = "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";
+    const MODEL_ID = "deepseek-v4.1-flash-1214";
+
     const form = document.getElementById("chat-form");
     const input = document.getElementById("input");
     const send = document.getElementById("send");
     const responseBox = document.getElementById("response");
 
-    async function requestPublicFallback(message) {
-      const response = await fetch("https://text.pollinations.ai/openai", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          model: "openai-fast",
-          messages: [{role: "user", content: message}],
-          temperature: 0.7,
-          max_tokens: 300
-        })
-      });
-      const data = await response.json().catch(() => null);
+    function getText(value) {
+      if (typeof value === "string") return value;
 
-      if (!response.ok) {
-        throw new Error(data?.error?.message || `HTTP ${response.status}`);
+      if (Array.isArray(value)) {
+        return value.map(getText).filter(Boolean).join("\n");
       }
 
-      const reply = data?.choices?.[0]?.message?.content;
-      if (typeof reply !== "string" || !reply.trim()) {
-        throw new Error("The fallback model returned no displayable text.");
+      if (value && typeof value === "object") {
+        if (typeof value.text === "string") return value.text;
+        if (typeof value.content === "string") return value.content;
       }
 
-      return reply.trim();
+      return "";
     }
 
     form.addEventListener("submit", async (event) => {
@@ -93,28 +96,52 @@
       responseBox.textContent = "Thinking...";
 
       try {
-        let reply = "";
-
-        try {
-          const response = await fetch("/api/openrouter-chat", {
+        const response = await fetch(
+          "https://openrouter.ai/api/v1/chat/completions",
+          {
             method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({prompt: message})
-          });
-          const data = await response.json().catch(() => null);
-
-          if (!response.ok) {
-            throw new Error(data?.error || `HTTP ${response.status}`);
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${API_KEY}`
+            },
+            body: JSON.stringify({
+              model: MODEL_ID,
+              messages: [{ role: "user", content: message }],
+              temperature: 0.7,
+              max_tokens: 300
+            })
           }
+        );
 
-          const serverReply = typeof data?.reply === "string" ? data.reply.trim() : "";
-          if (!serverReply) {
-            throw new Error("The model returned no displayable text.");
-          }
+        const data = await response.json().catch(() => null);
 
-          reply = serverReply;
-        } catch (serverError) {
-          reply = await requestPublicFallback(message);
+        if (!response.ok) {
+          const message =
+            data?.error?.message ||
+            data?.message ||
+            `HTTP ${response.status}`;
+          throw new Error(message);
+        }
+
+        const choice = data?.choices?.[0];
+        const assistantMessage = choice?.message;
+
+        const reply =
+          getText(assistantMessage?.content) ||
+          getText(assistantMessage?.reasoning) ||
+          getText(assistantMessage?.refusal) ||
+          getText(choice?.text);
+
+        if (!reply.trim()) {
+          const finishReason = choice?.finish_reason || "not provided";
+          const messageKeys = assistantMessage
+            ? Object.keys(assistantMessage).join(", ")
+            : "no message object";
+
+          throw new Error(
+            `The model returned no displayable text. Finish reason: ${finishReason}. ` +
+            `Message fields: ${messageKeys}. Try another model or retry.`
+          );
         }
 
         responseBox.textContent = reply;
@@ -126,27 +153,6 @@
         send.disabled = false;
         input.disabled = false;
         input.focus();
-      }
-    });
-
-    function clearChat() {
-      input.value = "";
-      responseBox.textContent = "";
-      responseBox.classList.remove("error");
-      input.focus();
-    }
-
-    document.addEventListener("keydown", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.target.matches("input, textarea, button, [contenteditable='true']")) return;
-
-      const key = event.key.toLowerCase();
-      if (key === "s") {
-        event.preventDefault();
-        form.requestSubmit();
-      } else if (key === "l") {
-        event.preventDefault();
-        clearChat();
       }
     });
   </script>
