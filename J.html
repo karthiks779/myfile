@@ -258,18 +258,27 @@ async function sendMessage(){
   output.textContent='Thinking...';
 
   try{
-    const response=await puter.ai.chat(prompt,{
-      stream:true,
-      model:'gpt-5.4-nano'
+    const response=await fetch('/api/openrouter-chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt})
     });
 
-    output.textContent='';
+    const data=await response.json().catch(()=>null);
 
-    for await(const part of response){
-      output.textContent+=part?.text||'';
+    if(!response.ok){
+      throw new Error(data?.error||
+        'The AI server returned HTTP '+response.status+'.');
     }
 
-    prepareTTS(output.textContent);
+    const answer=typeof data?.reply==='string'?data.reply.trim():'';
+
+    if(!answer){
+      throw new Error('OpenRouter returned no displayable text.');
+    }
+
+    output.textContent=answer;
+    prepareTTS(answer);
     start();
   }catch(error){
     output.textContent='Error: '+error.message;
@@ -905,18 +914,27 @@ async function sendMessage(){
   output.textContent='Thinking...';
 
   try{
-    const response=await puter.ai.chat(prompt,{
-      stream:true,
-      model:'gpt-5.4-nano'
+    const response=await fetch('/api/openrouter-chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt})
     });
 
-    output.textContent='';
+    const data=await response.json().catch(()=>null);
 
-    for await(const part of response){
-      output.textContent+=part?.text||'';
+    if(!response.ok){
+      throw new Error(data?.error||
+        'The AI server returned HTTP '+response.status+'.');
     }
 
-    prepareTTS(output.textContent);
+    const answer=typeof data?.reply==='string'?data.reply.trim():'';
+
+    if(!answer){
+      throw new Error('OpenRouter returned no displayable text.');
+    }
+
+    output.textContent=answer;
+    prepareTTS(answer);
     start();
   }catch(error){
     output.textContent='Error: '+error.message;
@@ -1552,18 +1570,27 @@ async function sendMessage(){
   output.textContent='Thinking...';
 
   try{
-    const response=await puter.ai.chat(prompt,{
-      stream:true,
-      model:'gpt-5.4-nano'
+    const response=await fetch('/api/openrouter-chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt})
     });
 
-    output.textContent='';
+    const data=await response.json().catch(()=>null);
 
-    for await(const part of response){
-      output.textContent+=part?.text||'';
+    if(!response.ok){
+      throw new Error(data?.error||
+        'The AI server returned HTTP '+response.status+'.');
     }
 
-    prepareTTS(output.textContent);
+    const answer=typeof data?.reply==='string'?data.reply.trim():'';
+
+    if(!answer){
+      throw new Error('OpenRouter returned no displayable text.');
+    }
+
+    output.textContent=answer;
+    prepareTTS(answer);
     start();
   }catch(error){
     output.textContent='Error: '+error.message;
