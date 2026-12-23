@@ -1,604 +1,121 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenRouter AI + TTS Pro + Canvas</title>
-<button onclick="window.location.reload();">Refresh Page</button>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRouter – LFM Chat</title>
+  <style>
+    body {
+      max-width: 720px;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, sans-serif;
+    }
 
-<style>
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-}
+    form {
+      display: flex;
+      gap: 8px;
+    }
 
-body{
-    font-family:Arial,sans-serif;
-    overflow:hidden;
-    background:#000;
-}
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px;
+      font: inherit;
+    }
 
-#bg{
-    position:fixed;
-    inset:0;
-}
+    button {
+      padding: 10px 16px;
+      font: inherit;
+      cursor: pointer;
+    }
 
-.panel{
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%,-50%);
-    width:95%;
-    max-width:1000px;
-    max-height:95vh;
-    overflow:auto;
-    padding:20px;
-    border-radius:20px;
-    background:rgba(255,255,255,.12);
-    backdrop-filter:blur(12px);
-    color:white;
-}
+    button:disabled {
+      cursor: wait;
+      opacity: 0.6;
+    }
 
-h2{
-    margin-bottom:15px;
-}
-
-textarea{
-    width:100%;
-    min-height:120px;
-    padding:12px;
-    border:none;
-    border-radius:10px;
-    resize:vertical;
-}
-
-#output{
-    margin-top:15px;
-    padding:15px;
-    min-height:180px;
-    border-radius:10px;
-    background:rgba(255,255,255,.1);
-    white-space:pre-wrap;
-}
-
-.controls{
-    display:flex;
-    flex-wrap:wrap;
-    gap:10px;
-    margin-top:10px;
-}
-
-button{
-    padding:10px 15px;
-    border:none;
-    border-radius:8px;
-    cursor:pointer;
-}
-
-input[type=number]{
-    width:80px;
-    padding:5px;
-}
-
-label{
-    display:flex;
-    align-items:center;
-    gap:5px;
-}
-</style>
+    #response.error {
+      color: #b42318;
+    }
+  </style>
 </head>
 <body>
+  <h1>Chat with OpenRouter (LFM)</h1>
 
-<canvas id="bg"></canvas>
+  <form id="chat-form">
+    <input id="input" type="text" placeholder="Type a message..." required>
+    <button id="send" type="submit">Send</button>
+  </form>
 
-<div class="panel">
+  <div id="response" role="status" aria-live="polite"></div>
 
-<h2>OpenRouter AI + TTS Pro</h2>
-<textarea
-id="prompt"
-placeholder="Ask AI anything..."></textarea>
+  <script>
+    const form = document.getElementById("chat-form");
+    const input = document.getElementById("input");
+    const send = document.getElementById("send");
+    const responseBox = document.getElementById("response");
 
-<div class="controls">
-<button id="sendBtn" onclick="sendMessage()">Send</button>
-<button id="toggleBtn" onclick="toggle()">Start TTS</button>
-<button onclick="next()">Next</button>
-<button onclick="prev()">Prev</button>
-<button onclick="clearAll()">Clear</button>
-</div>
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
 
-<div class="controls">
+      const message = input.value.trim();
+      if (!message) return;
 
-<label>
-Word Gap
-<input id="normalGap" type="number" value="400">
-</label>
+      send.disabled = true;
+      input.disabled = true;
+      responseBox.classList.remove("error");
+      responseBox.textContent = "Thinking...";
 
-<label>
-Sentence Gap
-<input id="sentenceGap" type="number" value="1200">
-</label>
+      try {
+        const response = await fetch("/api/openrouter-chat", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({prompt: message})
+        });
+        const data = await response.json().catch(() => null);
 
-<label>
-Repeat
-<input id="repeatCount" type="number" value="2">
-</label>
-
-</div>
-
-<div id="output">
-AI response appears here...
-</div>
-
-</div>
-
-<script>
-// =======================
-// CANVAS BACKGROUND
-// ======================
-document.addEventListener('keydown', function(event) {
-        // Checks if the pressed key is "Enter"
-        if (event.key === 's') {
-            sendMessage(); // Reloads the current page
+        if (!response.ok) {
+          throw new Error(data?.error || `HTTP ${response.status}`);
         }
-    });
-    document.addEventListener('keydown', function(event) {
-        // Checks if the pressed key is "Enter"
-        if (event.key === 't') {
-            toggle(); // Reloads the current page
+
+        const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
+        if (!reply) {
+          throw new Error("The model returned no displayable text.");
         }
+
+        responseBox.textContent = reply;
+        input.value = "";
+      } catch (error) {
+        responseBox.classList.add("error");
+        responseBox.textContent = `Error: ${error.message}`;
+      } finally {
+        send.disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
     });
-document.addEventListener('keydown', function(event) {
-    // Check if the pressed key is 'l' or 'L'
-    if (event.key.toLowerCase() === 'l') {
-        
-        // Prevent the default 'l' character from being typed into the box instantly
-        event.preventDefault(); 
-        document.getElementById('prompt').value='';
-    stop();
-        // Target your input box using its ID and focus on it
-        document.getElementById('prompt').focus();
+
+    function clearChat() {
+      input.value = "";
+      responseBox.textContent = "";
+      responseBox.classList.remove("error");
+      input.focus();
     }
-});
-const canvas =
-document.getElementById("bg");
 
-const ctx =
-canvas.getContext("2d");
-
-function resize(){
-
-canvas.width =
-window.innerWidth;
-
-canvas.height =
-window.innerHeight;
-
-}
-
-resize();
-
-window.addEventListener(
-"resize",
-resize
-);
-
-const particles=[];
-
-for(let i=0;i<120;i++){
-
-particles.push({
-
-x:Math.random()*canvas.width,
-y:Math.random()*canvas.height,
-
-dx:(Math.random()-.5)*1.5,
-dy:(Math.random()-.5)*1.5,
-
-r:Math.random()*3+1
-
-});
-
-}
-
-function animate(){
-
-ctx.clearRect(
-0,
-0,
-canvas.width,
-canvas.height
-);
-
-particles.forEach(p=>{
-
-p.x+=p.dx;
-p.y+=p.dy;
-
-if(
-p.x<0||
-p.x>canvas.width
-)p.dx*=-1;
-
-if(
-p.y<0||
-p.y>canvas.height
-)p.dy*=-1;
-
-ctx.beginPath();
-
-ctx.arc(
-p.x,
-p.y,
-p.r,0,
-Math.PI*2
-);
-
-ctx.fillStyle="white";
-
-ctx.fill();
-
-});
-
-requestAnimationFrame(
-animate
-);
-
-}
-
-animate();
-
-// =======================
-// OPENROUTER AI
-// =======================
-
-async function sendMessage(){
-
-const prompt = document.getElementById("prompt").value.trim();
-
-if(!prompt) return;
-
-const output = document.getElementById("output");
-const sendBtn = document.getElementById("sendBtn");
-
-sendBtn.disabled = true;
-output.textContent = "Thinking...";
-
-try{
-
-const response = await fetch("/api/openrouter-chat", {
-method: "POST",
-headers: {"Content-Type": "application/json"},
-body: JSON.stringify({prompt})
-});
-
-const data = await response.json().catch(() => null);
-
-if(!response.ok){
-throw new Error(data?.error || `The AI server returned HTTP ${response.status}.`);
-}
-
-const answer = typeof data?.reply === "string" ? data.reply.trim() : "";
-
-if(!answer){
-throw new Error("OpenRouter returned no displayable text.");
-}
-
-output.textContent = answer;
-prepareTTS(answer);
-start();
-
-}catch(err){
-
-output.textContent = "Error: " + err.message;
-
-}finally{
-sendBtn.disabled = false;
-}
-
-}
-
-// =======================
-// TTS PRO
-// =======================
-
-let sentences=[];
-let i=0;
-let repeat=0;
-
-let stopFlag=true;
-let skip=false;
-let back=false;
-
-// Initialize wordGap from the input value so the default is 400 ms
-let wordGap = +document.getElementById('normalGap')?.value || 400;
-let repeatLimit=1;
-
-const toggleBtn =
-document.getElementById(
-"toggleBtn"
-);
-
-function prepareTTS(text){
-
-sentences =
-text.match(
-/[^.!?]+[.!?]*/g
-) || [text];
-
-i=0;
-repeat=0;
-
-}
-
-function toggle(){
-
-if(stopFlag){
-start();
-}else{
-stop();
-}
-
-}
-
-function start(){
-
-if(sentences.length===0)
-return;
-
-stopFlag=false;
-
-skip=false;
-back=false;
-
-wordGap =
-+document.getElementById(
-"normalGap"
-).value || 400;
-
-repeatLimit =
-+document.getElementById(
-"repeatCount"
-).value || 1;
-
-toggleBtn.innerText =
-"Stop TTS";
-
-speechSynthesis.cancel();
-
-run();
-
-}
-
-function run(){
-
-if(stopFlag) return;
-
-if(i<0) i=0;
-
-if(i>=sentences.length){
-
-stop();
-
-i=0;
-
-return;
-
-}
-
-let words =
-sentences[i]
-.trim()
-.split(/\s+/);
-
-let w=0;
-
-function speakWord(){
-
-if(stopFlag)
-return;
-
-if(skip){
-
-skip=false;
-
-repeat=0;
-
-i++;
-
-run();
-
-return;
-
-}
-
-if(back){
-
-back=false;
-
-repeat=0;
-
-i--;
-
-run();
-
-return;
-
-}
-
-if(w>=words.length){
-
-repeat++;
-
-const sg =
-+document
-.getElementById(
-"sentenceGap"
-)
-.value || 1200;
-
-if(
-repeat <
-repeatLimit
-){
-
-setTimeout(
-()=>{
-w=0;
-speakWord();
-},
-sg
-);
-
-}else{
-
-repeat=0;
-
-i++;
-
-setTimeout(
-run,
-sg
-);
-
-}
-
-return;
-
-}
-
-let utter =
-new SpeechSynthesisUtterance(
-words[w++]
-);
-
-utter.onend=()=>{
-
-setTimeout(
-speakWord,
-wordGap
-);
-
-};
-
-utter.onerror=()=>{
-
-setTimeout(
-speakWord,
-wordGap
-);
-
-};
-
-speechSynthesis.speak(
-utter
-);
-
-}
-
-speakWord();
-
-}
-
-function stop(){
-
-stopFlag=true;
-
-speechSynthesis.cancel();
-
-toggleBtn.innerText =
-"Start TTS";
-
-}
-
-function next(){
-
-skip=true;
-
-speechSynthesis.cancel();
-
-}
-
-function prev(){
-
-back=true;
-
-speechSynthesis.cancel();
-
-}
-
-function clearAll(){
-
-document.getElementById(
-"prompt"
-).value="";
-
-document.getElementById(
-"output"
-).textContent="";
-
-sentences=[];
-
-i=0;
-
-stop();
-
-}
-
-// =======================
-// SHORTCUTS
-// =======================
-
-document.addEventListener(
-"keydown",
-e=>{
-
-let k =
- e.key.toLowerCase();
-
-if(k==="k")
-next();
-
-if(k==="j")
-prev();
-
-if(k===" "){
-
-e.preventDefault();
-
-if(
-speechSynthesis.paused
-){
-
-speechSynthesis.resume();
-
-}else{
-
-speechSynthesis.pause();
-
-}
-
-}
-
-if(/^[0-9]$/.test(k)){
-
-// keep existing behavior: numeric shortcuts set word gap (1 -> 1000ms, etc.)
-wordGap =
-parseInt(k)*1000;
-
-}
-
-}
-);
-
-window.addEventListener(
-"beforeunload",
-e=>{
-e.preventDefault();
-e.returnValue="";
-}
-);
-</script>
-
+    document.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target.matches("input, textarea, button, [contenteditable='true']")) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "s") {
+        event.preventDefault();
+        form.requestSubmit();
+      } else if (key === "l") {
+        event.preventDefault();
+        clearChat();
+      }
+    });
+  </script>
 </body>
 </html>
