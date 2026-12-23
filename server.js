@@ -6,6 +6,7 @@ const host='127.0.0.1';
 const port=3000;
 const pagePath=path.join(__dirname,'t - Copy.html');
 const openRouterPagePath=path.join(__dirname,'J.html');
+const openRouterTtsPagePath=path.join(__dirname,'J_copy.html');
 
 function sendJson(response,status,body){
   response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
@@ -15,9 +16,15 @@ function sendJson(response,status,body){
 const server=http.createServer(async(request,response)=>{
   const url=new URL(request.url,'http://localhost');
 
-  if(request.method==='GET'&&(url.pathname==='/'||url.pathname==='/J.html')){
+  if(request.method==='GET'&&
+     (url.pathname==='/'||url.pathname==='/J.html'||url.pathname==='/J_copy.html')){
     try{
-      const page=await readFile(url.pathname==='/J.html'?openRouterPagePath:pagePath);
+      const requestedPage=url.pathname==='/J.html'?
+        openRouterPagePath:
+        url.pathname==='/J_copy.html'?
+          openRouterTtsPagePath:
+          pagePath;
+      const page=await readFile(requestedPage);
       response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
       response.end(page);
     }catch(error){

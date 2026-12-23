@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puter AI + TTS Pro + Canvas</title>
+<title>OpenRouter AI + TTS Pro + Canvas</title>
 <button onclick="window.location.reload();">Refresh Page</button>
 
 <style>
@@ -94,13 +94,13 @@ label{
 
 <div class="panel">
 
-<h2>Puter AI + TTS Pro</h2>
+<h2>OpenRouter AI + TTS Pro</h2>
 <textarea
 id="prompt"
 placeholder="Ask AI anything..."></textarea>
 
 <div class="controls">
-<button onclick="sendMessage()">Send</button>
+<button id="sendBtn" onclick="sendMessage()">Send</button>
 <button id="toggleBtn" onclick="toggle()">Start TTS</button>
 <button onclick="next()">Next</button>
 <button onclick="prev()">Prev</button>
@@ -131,8 +131,6 @@ AI response appears here...
 </div>
 
 </div>
-
-<script src="https://js.puter.com/v2/"></script>
 
 <script>
 // =======================
@@ -251,61 +249,52 @@ animate
 animate();
 
 // =======================
-// PUTER AI
+// OPENROUTER AI
 // =======================
 
 async function sendMessage(){
 
-const prompt =
-document.getElementById(
-"prompt"
-).value.trim();
+const prompt = document.getElementById("prompt").value.trim();
 
 if(!prompt) return;
 
-const output =
-document.getElementById(
-"output"
-);
+const output = document.getElementById("output");
+const sendBtn = document.getElementById("sendBtn");
 
-output.textContent =
-"Thinking...";
+sendBtn.disabled = true;
+output.textContent = "Thinking...";
 
 try{
 
-const response =
-await puter.ai.chat(
-prompt,
-{
-stream:true,
-model:"gpt-5.4-nano"
-}
-);
+const response = await fetch("/api/openrouter-chat", {
+method: "POST",
+headers: {"Content-Type": "application/json"},
+body: JSON.stringify({prompt})
+});
 
-output.textContent="";
+const data = await response.json().catch(() => null);
 
-for await(
-const part
-of response
-){
-
-output.textContent +=
-part?.text || "";
-
+if(!response.ok){
+throw new Error(data?.error || `The AI server returned HTTP ${response.status}.`);
 }
 
-prepareTTS(
-output.textContent
-);
+const answer = typeof data?.reply === "string" ? data.reply.trim() : "";
+
+if(!answer){
+throw new Error("OpenRouter returned no displayable text.");
+}
+
+output.textContent = answer;
+prepareTTS(answer);
+start();
 
 }catch(err){
 
-output.textContent =
-"Error: " +
-err.message;
+output.textContent = "Error: " + err.message;
 
+}finally{
+sendBtn.disabled = false;
 }
-start();
 
 }
 
