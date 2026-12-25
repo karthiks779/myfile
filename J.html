@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puter AI + TTS + RawBT</title>
+<title>OpenRouter Chat + TTS + RawBT</title>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -33,7 +33,22 @@ textarea{
   min-height:120px;
   padding:12px;
   border:0;
-  border-radius:10px
+  border-radius:10px;
+  font:inherit
+}
+
+.api-key-label{
+  display:block;
+  margin:12px 0 6px
+}
+
+#apiKey{
+  display:block;
+  width:100%;
+  padding:12px;
+  border:0;
+  border-radius:10px;
+  font:inherit
 }
 
 #output{
@@ -42,20 +57,8 @@ textarea{
   min-height:180px;
   border-radius:10px;
   background:rgba(255,255,255,.1);
-  white-space:pre-wrap
-}
-
-#ai-image{
-  margin-top:15px;
-  text-align:center
-}
-
-#ai-image img{
-  display:block;
-  max-width:100%;
-  max-height:600px;
-  margin:auto;
-  border-radius:12px
+  white-space:pre-wrap;
+  overflow-wrap:anywhere
 }
 
 #status{
@@ -75,7 +78,8 @@ button{
   padding:10px 15px;
   border:0;
   border-radius:8px;
-  cursor:pointer
+  cursor:pointer;
+  font:inherit
 }
 
 button:disabled{
@@ -100,20 +104,27 @@ label{
 <canvas id="bg"></canvas>
 
 <div class="panel">
-  <h2>Puter AI + TTS</h2>
+  <h2>OpenRouter Chat + TTS</h2>
 
-  <button onclick="window.location.reload()">Refresh Page</button>
+  <button type="button" onclick="window.location.reload()">Refresh Page</button>
 
-  <textarea id="prompt"
-    placeholder="Ask AI anything... Or type: show image of an atom"></textarea>
+  <label class="api-key-label" for="apiKey">OpenRouter API key</label>
+  <input
+    id="apiKey"
+    type="password"
+    autocomplete="off"
+    placeholder="Enter your OpenRouter API key"
+  >
+
+  <textarea id="prompt" placeholder="Ask AI anything..."></textarea>
 
   <div class="controls">
-    <button id="sendBtn" onclick="sendMessage()">Send</button>
-    <button id="toggleBtn" onclick="toggle()">Start TTS</button>
-    <button onclick="next()">Next</button>
-    <button onclick="prev()">Prev</button>
-    <button onclick="clearAll()">Clear</button>
-    <button onclick="printReceipt()">Print Text</button>
+    <button id="sendBtn" type="button" onclick="sendMessage()">Send</button>
+    <button id="toggleBtn" type="button" onclick="toggle()">Start TTS</button>
+    <button type="button" onclick="next()">Next</button>
+    <button type="button" onclick="prev()">Prev</button>
+    <button type="button" onclick="clearAll()">Clear</button>
+    <button type="button" onclick="printReceipt()">Print Text</button>
   </div>
 
   <div class="controls">
@@ -135,10 +146,7 @@ label{
 
   <div id="output">AI response appears here...</div>
   <div id="status" aria-live="polite"></div>
-  <div id="ai-image"></div>
 </div>
-
-<script src="https://js.puter.com/v2/"></script>
 
 <script>
 const canvas=document.getElementById('bg');
@@ -185,100 +193,93 @@ function animate(){
 
 animate();
 
+function getText(value){
+  if(typeof value==='string')return value;
+
+  if(Array.isArray(value)){
+    return value.map(getText).filter(Boolean).join('\n');
+  }
+
+  if(value&&typeof value==='object'){
+    if(typeof value.text==='string')return value.text;
+    if(typeof value.content==='string')return value.content;
+  }
+
+  return '';
+}
+
 async function sendMessage(){
   const prompt=document.getElementById('prompt').value.trim();
+  const apiKey=document.getElementById('apiKey').value.trim();
   const output=document.getElementById('output');
-  const imageBox=document.getElementById('ai-image');
   const status=document.getElementById('status');
   const sendBtn=document.getElementById('sendBtn');
 
   if(!prompt)return;
 
-  stop();
-  imageBox.replaceChildren();
-  status.textContent='';
-  sendBtn.disabled=true;
-
-  if(/\bshow\s+image\b/i.test(prompt)){
-    const description=prompt
-      .replace(/\bshow\s+image\b/i,'')
-      .replace(/^(?:\s+of\s+|\s*[:,-]\s*)/i,'')
-      .trim();
-
-    const imagePrompt=description||'A creative, visually striking image';
-    output.textContent='';
-
-    try{
-      status.textContent='Generating your image... Please wait.';
-      const image=await puter.ai.txt2img(imagePrompt);
-
-      if(!(image instanceof HTMLImageElement)){
-        throw new Error('The image generator did not return an image.');
-      }
-
-      image.alt=imagePrompt;
-      imageBox.appendChild(image);
-
-      const downloadBtn=document.createElement('button');
-      downloadBtn.textContent='Download Image';
-
-      downloadBtn.onclick=async()=>{
-        try{
-          const response=await fetch(image.src);
-          const blob=await response.blob();
-          const url=URL.createObjectURL(blob);
-
-          const link=document.createElement('a');
-          link.href=url;
-          link.download='ai-generated-image.png';
-          link.click();
-
-          setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }catch(error){
-          window.open(image.src,'_blank');
-        }
-      };
-
-      const printBtn=document.createElement('button');
-      printBtn.textContent='Print Whole Image';
-      printBtn.onclick=printGeneratedImage;
-
-      imageBox.appendChild(downloadBtn);
-      imageBox.appendChild(printBtn);
-      status.textContent='Image generated successfully!';
-    }catch(error){
-      status.textContent='Error: '+error.message;
-    }finally{
-      sendBtn.disabled=false;
-    }
-
+  if(!apiKey){
+    output.textContent='Enter your OpenRouter API key first.';
     return;
   }
 
+  stop();
+  status.textContent='';
+  sendBtn.disabled=true;
   output.textContent='Thinking...';
 
   try{
-    const response=await fetch('/api/openrouter-chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({prompt})
-    });
+    const response=await fetch(
+      'https://openrouter.ai/api/v1/chat/completions',
+      {
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'Authorization':'Bearer '+apiKey
+        },
+        body:JSON.stringify({
+          model:'nemotron-3-nano-omni-30b-a3b-reasoning:free',
+          messages:[{role:'user',content:prompt}],
+          temperature:0.7,
+          max_tokens:300
+        })
+      }
+    );
 
     const data=await response.json().catch(()=>null);
 
     if(!response.ok){
-      throw new Error(data?.error||
-        'The AI server returned HTTP '+response.status+'.');
+      throw new Error(
+        data?.error?.message||
+        data?.message||
+        'HTTP '+response.status
+      );
     }
 
-    const answer=typeof data?.reply==='string'?data.reply.trim():'';
+    const choice=data?.choices?.[0];
+    const assistantMessage=choice?.message;
 
-    if(!answer){
-      throw new Error('OpenRouter returned no displayable text.');
+    const reply=
+      getText(assistantMessage?.content)||
+      getText(assistantMessage?.reasoning)||
+      getText(assistantMessage?.refusal)||
+      getText(choice?.text);
+
+    if(!reply.trim()){
+      const finishReason=choice?.finish_reason||'not provided';
+      const messageFields=assistantMessage?
+        Object.keys(assistantMessage).join(', '):
+        'no message object';
+
+      throw new Error(
+        'The model returned no displayable text. '+
+        'Finish reason: '+finishReason+'. '+
+        'Message fields: '+messageFields+'. '+
+        'Check the model ID or try again.'
+      );
     }
 
-    output.textContent=answer;
-    prepareTTS(answer);
+    output.textContent=reply;
+    prepareTTS(reply);
     start();
   }catch(error){
     output.textContent='Error: '+error.message;
@@ -398,8 +399,8 @@ function prev(){
 function clearAll(){
   document.getElementById('prompt').value='';
   document.getElementById('output').textContent='';
-  document.getElementById('ai-image').replaceChildren();
   document.getElementById('status').textContent='';
+
   sentences=[];
   i=0;
   repeat=0;
@@ -440,129 +441,6 @@ function printReceipt(){
   location.href='rawbt:base64,'+btoa(binary);
 }
 
-async function printGeneratedImage(){
-  const image=document.querySelector('#ai-image img');
-
-  if(!image||!image.src){
-    alert('There is no generated image to print yet.');
-    return;
-  }
-
-  try{
-    await image.decode();
-
-    const ESC='\x1B';
-    const GS='\x1D';
-
-    // 384 dots = 58 mm printer
-    // 576 dots = 80 mm printer
-    const printerWidth=576;
-
-    const printerHeight=Math.max(
-      1,
-      Math.round(
-        image.naturalHeight*(printerWidth/image.naturalWidth)
-      )
-    );
-
-    const printCanvas=document.createElement('canvas');
-    printCanvas.width=printerWidth;
-    printCanvas.height=printerHeight;
-
-    const context=printCanvas.getContext('2d',{
-      willReadFrequently:true
-    });
-
-    context.fillStyle='#ffffff';
-    context.fillRect(0,0,printerWidth,printerHeight);
-
-    context.drawImage(
-      image,
-      0,0,image.naturalWidth,image.naturalHeight,
-      0,0,printerWidth,printerHeight
-    );
-
-    const bytes=[];
-    const addText=text=>{
-      for(let i=0;i<text.length;i++){
-        bytes.push(text.charCodeAt(i)&255);
-      }
-    };
-
-    addText(ESC+'@');
-    addText(ESC+'a\x01');
-    addText('GENERATED IMAGE\n\n');
-
-    addImageRaster(printCanvas,bytes);
-
-    addText('\n\n\n'+GS+'V\x41\x03');
-
-    let binary='';
-    for(const byte of bytes){
-      binary+=String.fromCharCode(byte);
-    }
-
-    location.href='rawbt:base64,'+btoa(binary);
-  }catch(error){
-    alert('Could not prepare the image: '+error.message);
-  }
-}
-
-function addImageRaster(canvas,bytes){
-  const width=canvas.width;
-  const height=canvas.height;
-  const bytesPerRow=Math.ceil(width/8);
-
-  const context=canvas.getContext('2d',{
-    willReadFrequently:true
-  });
-
-  const pixels=context.getImageData(
-    0,0,width,height
-  ).data;
-
-  // GS v 0: ESC/POS raster bit image
-  bytes.push(29,ord('v'),ord('0'),0);
-
-  bytes.push(
-    bytesPerRow&255,
-    (bytesPerRow>>8)&255
-  );
-
-  bytes.push(
-    height&255,
-    (height>>8)&255
-  );
-
-  for(let y=0;y<height;y++){
-    for(let x=0;x<bytesPerRow;x++){
-      let byte=0;
-
-      for(let bit=0;bit<8;bit++){
-        const pixelX=x*8+bit;
-        if(pixelX>=width)continue;
-
-        const index=(y*width+pixelX)*4;
-        const r=pixels[index];
-        const g=pixels[index+1];
-        const b=pixels[index+2];
-
-        const luminance=(r*299+g*587+b*114)/1000;
-
-        if(luminance<128){
-          byte|=1<<(7-bit);
-        }
-      }
-
-      bytes.push(byte);
-    }
-  }
-}
-
-function ord(character){
-  return character.charCodeAt(0);
-}
-
 async function copyAiAnswer(){
   const text=document.getElementById('output').textContent.trim();
 
@@ -577,6 +455,7 @@ async function copyAiAnswer(){
   }catch(error){
     const helper=document.createElement('textarea');
     helper.value=text;
+    helper.textContent=text;
     document.body.appendChild(helper);
     helper.select();
     document.execCommand('copy');
@@ -584,719 +463,77 @@ async function copyAiAnswer(){
   }
 }
 
-document.addEventListener('keydown',e=>{
+function speakPromptSelection(){
   const prompt=document.getElementById('prompt');
-  const k=e.key.toLowerCase();
+  const selectionStart=prompt.selectionStart;
+  const selectionEnd=prompt.selectionEnd;
 
-  if(k==='s'&&document.activeElement!==prompt){
-    sendMessage();
-  }
+  const text=(selectionStart!==selectionEnd?
+    prompt.value.substring(selectionStart,selectionEnd):
+    prompt.value).trim();
 
-  if(k==='t'&&document.activeElement!==prompt){
-    toggle();
-  }
+  if(!text)return;
 
-  if(k==='l'&&document.activeElement!==prompt){
-    e.preventDefault();
-    clearAll();
-    prompt.focus();
-  }
-
-  if(k==='k'&&document.activeElement!==prompt){
-    next();
-  }
-
-  if(k==='j'&&document.activeElement!==prompt){
-    prev();
-  }
-
-  if(k==='b'&&document.activeElement!==prompt){
-    e.preventDefault();
-    copyAiAnswer();
-  }
-
-  if(k==='p'&&document.activeElement!==prompt){
-    e.preventDefault();
-    printReceipt();
-  }
-
-  if(k==='h'&&document.activeElement!==prompt){
-    e.preventDefault();
-    printGeneratedImage();
-  }
-
-  if(e.key==='F2'&&document.activeElement!==prompt){
-    const selected=prompt.value.substring(
-      prompt.selectionStart,
-      prompt.selectionEnd
-    );
-
-    selected.split(/\s+/).forEach((word,n)=>{
-      setTimeout(()=>{
-        speechSynthesis.speak(
-          new SpeechSynthesisUtterance(word)
-        );
-      },n*500);
-    });
-  }
-
-  if(e.key===' '&&document.activeElement!==prompt){
-    e.preventDefault();
-
-    speechSynthesis.paused?
-      speechSynthesis.resume():
-      speechSynthesis.pause();
-  }
-
-  if(/^[0-9]$/.test(e.key)){
-    wordGap=parseInt(e.key)*1000;
-  }
-});
-</script>
-</body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puter AI + TTS + RawBT</title>
-
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Arial,sans-serif;overflow:hidden;background:#000}
-#bg{position:fixed;inset:0}
-
-.panel{
-  position:absolute;
-  top:50%;
-  left:50%;
-  transform:translate(-50%,-50%);
-  width:95%;
-  max-width:1000px;
-  max-height:95vh;
-  overflow:auto;
-  padding:20px;
-  border-radius:20px;
-  background:rgba(255,255,255,.12);
-  backdrop-filter:blur(10px);
-  color:#fff
-}
-
-h2{margin-bottom:15px}
-
-textarea{
-  width:100%;
-  min-height:120px;
-  padding:12px;
-  border:0;
-  border-radius:10px
-}
-
-#output{
-  margin-top:15px;
-  padding:15px;
-  min-height:180px;
-  border-radius:10px;
-  background:rgba(255,255,255,.1);
-  white-space:pre-wrap
-}
-
-#ai-image{
-  margin-top:15px;
-  text-align:center
-}
-
-#ai-image img{
-  display:block;
-  max-width:100%;
-  max-height:600px;
-  margin:auto;
-  border-radius:12px
-}
-
-#status{
-  margin-top:12px;
-  color:#c5ccff;
-  text-align:center
-}
-
-.controls{
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  margin-top:10px
-}
-
-button{
-  padding:10px 15px;
-  border:0;
-  border-radius:8px;
-  cursor:pointer
-}
-
-button:disabled{
-  opacity:.6;
-  cursor:wait
-}
-
-input[type=number]{
-  width:80px;
-  padding:5px
-}
-
-label{
-  display:flex;
-  align-items:center;
-  gap:5px
-}
-</style>
-</head>
-
-<body>
-<canvas id="bg"></canvas>
-
-<div class="panel">
-  <h2>Puter AI + TTS</h2>
-
-  <button onclick="window.location.reload()">Refresh Page</button>
-
-  <textarea id="prompt"
-    placeholder="Ask AI anything... Or type: show image of an atom"></textarea>
-
-  <div class="controls">
-    <button id="sendBtn" onclick="sendMessage()">Send</button>
-    <button id="toggleBtn" onclick="toggle()">Start TTS</button>
-    <button onclick="next()">Next</button>
-    <button onclick="prev()">Prev</button>
-    <button onclick="clearAll()">Clear</button>
-    <button onclick="printReceipt()">Print Text</button>
-  </div>
-
-  <div class="controls">
-    <label>
-      Word Gap
-      <input id="normalGap" type="number" value="400">
-    </label>
-
-    <label>
-      Sentence Gap
-      <input id="sentenceGap" type="number" value="1200">
-    </label>
-
-    <label>
-      Repeat
-      <input id="repeatCount" type="number" value="2">
-    </label>
-  </div>
-
-  <div id="output">AI response appears here...</div>
-  <div id="status" aria-live="polite"></div>
-  <div id="ai-image"></div>
-</div>
-
-<script src="https://js.puter.com/v2/"></script>
-
-<script>
-const canvas=document.getElementById('bg');
-const ctx=canvas.getContext('2d');
-
-function resize(){
-  canvas.width=innerWidth;
-  canvas.height=innerHeight;
-}
-
-resize();
-addEventListener('resize',resize);
-
-const particles=[];
-
-for(let n=0;n<120;n++){
-  particles.push({
-    x:Math.random()*canvas.width,
-    y:Math.random()*canvas.height,
-    dx:(Math.random()-0.5)*1.5,
-    dy:(Math.random()-0.5)*1.5,
-    r:Math.random()*3+1
-  });
-}
-
-function animate(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-
-  particles.forEach(p=>{
-    p.x+=p.dx;
-    p.y+=p.dy;
-
-    if(p.x<0||p.x>canvas.width)p.dx*=-1;
-    if(p.y<0||p.y>canvas.height)p.dy*=-1;
-
-    ctx.beginPath();
-    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-    ctx.fillStyle='white';
-    ctx.fill();
-  });
-
-  requestAnimationFrame(animate);
-}
-
-animate();
-
-async function sendMessage(){
-  const prompt=document.getElementById('prompt').value.trim();
-  const output=document.getElementById('output');
-  const imageBox=document.getElementById('ai-image');
-  const status=document.getElementById('status');
-  const sendBtn=document.getElementById('sendBtn');
-
-  if(!prompt)return;
-
-  stop();
-  imageBox.replaceChildren();
-  status.textContent='';
-  sendBtn.disabled=true;
-
-  if(/\bshow\s+image\b/i.test(prompt)){
-    const description=prompt
-      .replace(/\bshow\s+image\b/i,'')
-      .replace(/^(?:\s+of\s+|\s*[:,-]\s*)/i,'')
-      .trim();
-
-    const imagePrompt=description||'A creative, visually striking image';
-    output.textContent='';
-
-    try{
-      status.textContent='Generating your image... Please wait.';
-      const image=await puter.ai.txt2img(imagePrompt);
-
-      if(!(image instanceof HTMLImageElement)){
-        throw new Error('The image generator did not return an image.');
-      }
-
-      image.alt=imagePrompt;
-      imageBox.appendChild(image);
-
-      const downloadBtn=document.createElement('button');
-      downloadBtn.textContent='Download Image';
-
-      downloadBtn.onclick=async()=>{
-        try{
-          const response=await fetch(image.src);
-          const blob=await response.blob();
-          const url=URL.createObjectURL(blob);
-
-          const link=document.createElement('a');
-          link.href=url;
-          link.download='ai-generated-image.png';
-          link.click();
-
-          setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }catch(error){
-          window.open(image.src,'_blank');
-        }
-      };
-
-      const printBtn=document.createElement('button');
-      printBtn.textContent='Print Whole Image';
-      printBtn.onclick=printGeneratedImage;
-
-      imageBox.appendChild(downloadBtn);
-      imageBox.appendChild(printBtn);
-      status.textContent='Image generated successfully!';
-    }catch(error){
-      status.textContent='Error: '+error.message;
-    }finally{
-      sendBtn.disabled=false;
-    }
-
-    return;
-  }
-
-  output.textContent='Thinking...';
-
-  try{
-    const response=await fetch('/api/openrouter-chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({prompt})
-    });
-
-    const data=await response.json().catch(()=>null);
-
-    if(!response.ok){
-      throw new Error(data?.error||
-        'The AI server returned HTTP '+response.status+'.');
-    }
-
-    const answer=typeof data?.reply==='string'?data.reply.trim():'';
-
-    if(!answer){
-      throw new Error('OpenRouter returned no displayable text.');
-    }
-
-    output.textContent=answer;
-    prepareTTS(answer);
-    start();
-  }catch(error){
-    output.textContent='Error: '+error.message;
-  }finally{
-    sendBtn.disabled=false;
-  }
-}
-
-let sentences=[],i=0,repeat=0;
-let stopFlag=true,skip=false,back=false;
-let wordGap=400,repeatLimit=1;
-const toggleBtn=document.getElementById('toggleBtn');
-
-function prepareTTS(text){
-  sentences=text.match(/[^.!?]+[.!?]*/g)||[text];
-  i=0;
-  repeat=0;
-}
-
-function toggle(){
-  stopFlag?start():stop();
-}
-
-function start(){
-  if(!sentences.length)return;
-
-  stopFlag=false;
-  skip=false;
-  back=false;
-
-  wordGap=+document.getElementById('normalGap').value||400;
-  repeatLimit=+document.getElementById('repeatCount').value||1;
-
-  toggleBtn.innerText='Stop TTS';
   speechSynthesis.cancel();
-  run();
-}
 
-function run(){
-  if(stopFlag)return;
-  if(i<0)i=0;
+  const words=text.split(/\s+/).filter(Boolean);
+  let index=0;
 
-  if(i>=sentences.length){
-    stop();
-    i=0;
-    return;
-  }
+  function speakNextWord(){
+    if(index>=words.length)return;
 
-  const words=sentences[i].trim().split(/\s+/);
-  let w=0;
-
-  function speakWord(){
-    if(stopFlag)return;
-
-    if(skip){
-      skip=false;
-      repeat=0;
-      i++;
-      run();
-      return;
-    }
-
-    if(back){
-      back=false;
-      repeat=0;
-      i--;
-      run();
-      return;
-    }
-
-    if(w>=words.length){
-      repeat++;
-      const gap=+document.getElementById('sentenceGap').value||1200;
-
-      if(repeat<repeatLimit){
-        setTimeout(()=>{
-          w=0;
-          speakWord();
-        },gap);
-      }else{
-        repeat=0;
-        i++;
-        setTimeout(run,gap);
-      }
-
-      return;
-    }
-
-    const utter=new SpeechSynthesisUtterance(words[w++]);
-    utter.onend=()=>setTimeout(speakWord,wordGap);
-    utter.onerror=()=>setTimeout(speakWord,wordGap);
+    const utter=new SpeechSynthesisUtterance(words[index++]);
+    utter.onend=()=>setTimeout(speakNextWord,100);
+    utter.onerror=()=>setTimeout(speakNextWord,100);
     speechSynthesis.speak(utter);
   }
 
-  speakWord();
-}
-
-function stop(){
-  stopFlag=true;
-  speechSynthesis.cancel();
-
-  if(toggleBtn){
-    toggleBtn.innerText='Start TTS';
-  }
-}
-
-function next(){
-  skip=true;
-  speechSynthesis.cancel();
-}
-
-function prev(){
-  back=true;
-  speechSynthesis.cancel();
-}
-
-function clearAll(){
-  document.getElementById('prompt').value='';
-  document.getElementById('output').textContent='';
-  document.getElementById('ai-image').replaceChildren();
-  document.getElementById('status').textContent='';
-  sentences=[];
-  i=0;
-  repeat=0;
-  stop();
-}
-
-function printReceipt(){
-  const text=document.getElementById('output').textContent.trim();
-
-  if(!text||
-     text==='AI response appears here...'||
-     text==='Thinking...'){
-    alert('There is no AI answer to print yet.');
-    return;
-  }
-
-  const ESC='\x1B';
-  const GS='\x1D';
-
-  const receipt=
-    ESC+'@'+
-    ESC+'a\x01'+
-    ESC+'E\x01'+
-    'AI RESPONSE\n'+
-    ESC+'E\x00'+
-    ESC+'a\x00'+
-    GS+'!\x00'+
-    '\n'+text+'\n\n\n'+
-    GS+'V\x41\x03';
-
-  const bytes=new TextEncoder().encode(receipt);
-  let binary='';
-
-  for(const byte of bytes){
-    binary+=String.fromCharCode(byte);
-  }
-
-  location.href='rawbt:base64,'+btoa(binary);
-}
-
-async function printGeneratedImage(){
-  const image=document.querySelector('#ai-image img');
-
-  if(!image||!image.src){
-    alert('There is no generated image to print yet.');
-    return;
-  }
-
-  try{
-    await image.decode();
-
-    const ESC='\x1B';
-    const GS='\x1D';
-
-    // 384 dots = 58 mm printer
-    // 576 dots = 80 mm printer
-    const printerWidth=576;
-
-    const printerHeight=Math.max(
-      1,
-      Math.round(
-        image.naturalHeight*(printerWidth/image.naturalWidth)
-      )
-    );
-
-    const printCanvas=document.createElement('canvas');
-    printCanvas.width=printerWidth;
-    printCanvas.height=printerHeight;
-
-    const context=printCanvas.getContext('2d',{
-      willReadFrequently:true
-    });
-
-    context.fillStyle='#ffffff';
-    context.fillRect(0,0,printerWidth,printerHeight);
-
-    context.drawImage(
-      image,
-      0,0,image.naturalWidth,image.naturalHeight,
-      0,0,printerWidth,printerHeight
-    );
-
-    const bytes=[];
-    const addText=text=>{
-      for(let i=0;i<text.length;i++){
-        bytes.push(text.charCodeAt(i)&255);
-      }
-    };
-
-    addText(ESC+'@');
-    addText(ESC+'a\x01');
-    addText('GENERATED IMAGE\n\n');
-
-    addImageRaster(printCanvas,bytes);
-
-    addText('\n\n\n'+GS+'V\x41\x03');
-
-    let binary='';
-    for(const byte of bytes){
-      binary+=String.fromCharCode(byte);
-    }
-
-    location.href='rawbt:base64,'+btoa(binary);
-  }catch(error){
-    alert('Could not prepare the image: '+error.message);
-  }
-}
-
-function addImageRaster(canvas,bytes){
-  const width=canvas.width;
-  const height=canvas.height;
-  const bytesPerRow=Math.ceil(width/8);
-
-  const context=canvas.getContext('2d',{
-    willReadFrequently:true
-  });
-
-  const pixels=context.getImageData(
-    0,0,width,height
-  ).data;
-
-  // GS v 0: ESC/POS raster bit image
-  bytes.push(29,ord('v'),ord('0'),0);
-
-  bytes.push(
-    bytesPerRow&255,
-    (bytesPerRow>>8)&255
-  );
-
-  bytes.push(
-    height&255,
-    (height>>8)&255
-  );
-
-  for(let y=0;y<height;y++){
-    for(let x=0;x<bytesPerRow;x++){
-      let byte=0;
-
-      for(let bit=0;bit<8;bit++){
-        const pixelX=x*8+bit;
-        if(pixelX>=width)continue;
-
-        const index=(y*width+pixelX)*4;
-        const r=pixels[index];
-        const g=pixels[index+1];
-        const b=pixels[index+2];
-
-        const luminance=(r*299+g*587+b*114)/1000;
-
-        if(luminance<128){
-          byte|=1<<(7-bit);
-        }
-      }
-
-      bytes.push(byte);
-    }
-  }
-}
-
-function ord(character){
-  return character.charCodeAt(0);
-}
-
-async function copyAiAnswer(){
-  const text=document.getElementById('output').textContent.trim();
-
-  if(!text||
-     text==='AI response appears here...'||
-     text==='Thinking...'){
-    return;
-  }
-
-  try{
-    await navigator.clipboard.writeText(text);
-  }catch(error){
-    const helper=document.createElement('textarea');
-    helper.value=text;
-    document.body.appendChild(helper);
-    helper.select();
-    document.execCommand('copy');
-    helper.remove();
-  }
+  speakNextWord();
 }
 
 document.addEventListener('keydown',e=>{
   const prompt=document.getElementById('prompt');
-  const k=e.key.toLowerCase();
+  const isEditing=e.target.matches('input,textarea,select');
+  const key=e.key.toLowerCase();
 
-  if(k==='s'&&document.activeElement!==prompt){
+  if(key==='s'&&!isEditing){
     sendMessage();
   }
 
-  if(k==='t'&&document.activeElement!==prompt){
+  if(key==='t'&&!isEditing){
     toggle();
   }
 
-  if(k==='l'&&document.activeElement!==prompt){
+  if(key==='l'&&!isEditing){
     e.preventDefault();
     clearAll();
     prompt.focus();
   }
 
-  if(k==='k'&&document.activeElement!==prompt){
+  if(key==='k'&&!isEditing){
     next();
   }
 
-  if(k==='j'&&document.activeElement!==prompt){
+  if(key==='j'&&!isEditing){
     prev();
   }
 
-  if(k==='b'&&document.activeElement!==prompt){
-    e.preventDefault();
+  if(key==='b'&&!isEditing){
+    e.preventEvent();
     copyAiAnswer();
   }
 
-  if(k==='p'&&document.activeElement!==prompt){
+  if(key==='p'&&!isEditing){
     e.preventDefault();
     printReceipt();
   }
 
-  if(k==='h'&&document.activeElement!==prompt){
+  if(e.key==='F2'){
     e.preventDefault();
-    printGeneratedImage();
+    speakPromptSelection();
   }
 
-  if(e.key==='F2'&&document.activeElement!==prompt){
-    const selected=prompt.value.substring(
-      prompt.selectionStart,
-      prompt.selectionEnd
-    );
-
-    selected.split(/\s+/).forEach((word,n)=>{
-      setTimeout(()=>{
-        speechSynthesis.speak(
-          new SpeechSynthesisUtterance(word)
-        );
-      },n*500);
-    });
-  }
-
-  if(e.key===' '&&document.activeElement!==prompt){
+  if(e.key===' '&&!isEditing){
     e.preventDefault();
 
     speechSynthesis.paused?
@@ -1304,663 +541,7 @@ document.addEventListener('keydown',e=>{
       speechSynthesis.pause();
   }
 
-  if(/^[0-9]$/.test(e.key)){
-    wordGap=parseInt(e.key)*1000;
-  }
-});
-</script>
-</body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puter AI + TTS + RawBT</title>
-
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Arial,sans-serif;overflow:hidden;background:#000}
-#bg{position:fixed;inset:0}
-
-.panel{
-  position:absolute;
-  top:50%;
-  left:50%;
-  transform:translate(-50%,-50%);
-  width:95%;
-  max-width:1000px;
-  max-height:95vh;
-  overflow:auto;
-  padding:20px;
-  border-radius:20px;
-  background:rgba(255,255,255,.12);
-  backdrop-filter:blur(10px);
-  color:#fff
-}
-
-h2{margin-bottom:15px}
-
-textarea{
-  width:100%;
-  min-height:120px;
-  padding:12px;
-  border:0;
-  border-radius:10px
-}
-
-#output{
-  margin-top:15px;
-  padding:15px;
-  min-height:180px;
-  border-radius:10px;
-  background:rgba(255,255,255,.1);
-  white-space:pre-wrap
-}
-
-#ai-image{
-  margin-top:15px;
-  text-align:center
-}
-
-#ai-image img{
-  display:block;
-  max-width:100%;
-  max-height:600px;
-  margin:auto;
-  border-radius:12px
-}
-
-#status{
-  margin-top:12px;
-  color:#c5ccff;
-  text-align:center
-}
-
-.controls{
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  margin-top:10px
-}
-
-button{
-  padding:10px 15px;
-  border:0;
-  border-radius:8px;
-  cursor:pointer
-}
-
-button:disabled{
-  opacity:.6;
-  cursor:wait
-}
-
-input[type=number]{
-  width:80px;
-  padding:5px
-}
-
-label{
-  display:flex;
-  align-items:center;
-  gap:5px
-}
-</style>
-</head>
-
-<body>
-<canvas id="bg"></canvas>
-
-<div class="panel">
-  <h2>Puter AI + TTS</h2>
-
-  <button onclick="window.location.reload()">Refresh Page</button>
-
-  <textarea id="prompt"
-    placeholder="Ask AI anything... Or type: show image of an atom"></textarea>
-
-  <div class="controls">
-    <button id="sendBtn" onclick="sendMessage()">Send</button>
-    <button id="toggleBtn" onclick="toggle()">Start TTS</button>
-    <button onclick="next()">Next</button>
-    <button onclick="prev()">Prev</button>
-    <button onclick="clearAll()">Clear</button>
-    <button onclick="printReceipt()">Print Text</button>
-  </div>
-
-  <div class="controls">
-    <label>
-      Word Gap
-      <input id="normalGap" type="number" value="400">
-    </label>
-
-    <label>
-      Sentence Gap
-      <input id="sentenceGap" type="number" value="1200">
-    </label>
-
-    <label>
-      Repeat
-      <input id="repeatCount" type="number" value="2">
-    </label>
-  </div>
-
-  <div id="output">AI response appears here...</div>
-  <div id="status" aria-live="polite"></div>
-  <div id="ai-image"></div>
-</div>
-
-<script src="https://js.puter.com/v2/"></script>
-
-<script>
-const canvas=document.getElementById('bg');
-const ctx=canvas.getContext('2d');
-
-function resize(){
-  canvas.width=innerWidth;
-  canvas.height=innerHeight;
-}
-
-resize();
-addEventListener('resize',resize);
-
-const particles=[];
-
-for(let n=0;n<120;n++){
-  particles.push({
-    x:Math.random()*canvas.width,
-    y:Math.random()*canvas.height,
-    dx:(Math.random()-0.5)*1.5,
-    dy:(Math.random()-0.5)*1.5,
-    r:Math.random()*3+1
-  });
-}
-
-function animate(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-
-  particles.forEach(p=>{
-    p.x+=p.dx;
-    p.y+=p.dy;
-
-    if(p.x<0||p.x>canvas.width)p.dx*=-1;
-    if(p.y<0||p.y>canvas.height)p.dy*=-1;
-
-    ctx.beginPath();
-    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-    ctx.fillStyle='white';
-    ctx.fill();
-  });
-
-  requestAnimationFrame(animate);
-}
-
-animate();
-
-async function sendMessage(){
-  const prompt=document.getElementById('prompt').value.trim();
-  const output=document.getElementById('output');
-  const imageBox=document.getElementById('ai-image');
-  const status=document.getElementById('status');
-  const sendBtn=document.getElementById('sendBtn');
-
-  if(!prompt)return;
-
-  stop();
-  imageBox.replaceChildren();
-  status.textContent='';
-  sendBtn.disabled=true;
-
-  if(/\bshow\s+image\b/i.test(prompt)){
-    const description=prompt
-      .replace(/\bshow\s+image\b/i,'')
-      .replace(/^(?:\s+of\s+|\s*[:,-]\s*)/i,'')
-      .trim();
-
-    const imagePrompt=description||'A creative, visually striking image';
-    output.textContent='';
-
-    try{
-      status.textContent='Generating your image... Please wait.';
-      const image=await puter.ai.txt2img(imagePrompt);
-
-      if(!(image instanceof HTMLImageElement)){
-        throw new Error('The image generator did not return an image.');
-      }
-
-      image.alt=imagePrompt;
-      imageBox.appendChild(image);
-
-      const downloadBtn=document.createElement('button');
-      downloadBtn.textContent='Download Image';
-
-      downloadBtn.onclick=async()=>{
-        try{
-          const response=await fetch(image.src);
-          const blob=await response.blob();
-          const url=URL.createObjectURL(blob);
-
-          const link=document.createElement('a');
-          link.href=url;
-          link.download='ai-generated-image.png';
-          link.click();
-
-          setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }catch(error){
-          window.open(image.src,'_blank');
-        }
-      };
-
-      const printBtn=document.createElement('button');
-      printBtn.textContent='Print Whole Image';
-      printBtn.onclick=printGeneratedImage;
-
-      imageBox.appendChild(downloadBtn);
-      imageBox.appendChild(printBtn);
-      status.textContent='Image generated successfully!';
-    }catch(error){
-      status.textContent='Error: '+error.message;
-    }finally{
-      sendBtn.disabled=false;
-    }
-
-    return;
-  }
-
-  output.textContent='Thinking...';
-
-  try{
-    const response=await fetch('/api/openrouter-chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({prompt})
-    });
-
-    const data=await response.json().catch(()=>null);
-
-    if(!response.ok){
-      throw new Error(data?.error||
-        'The AI server returned HTTP '+response.status+'.');
-    }
-
-    const answer=typeof data?.reply==='string'?data.reply.trim():'';
-
-    if(!answer){
-      throw new Error('OpenRouter returned no displayable text.');
-    }
-
-    output.textContent=answer;
-    prepareTTS(answer);
-    start();
-  }catch(error){
-    output.textContent='Error: '+error.message;
-  }finally{
-    sendBtn.disabled=false;
-  }
-}
-
-let sentences=[],i=0,repeat=0;
-let stopFlag=true,skip=false,back=false;
-let wordGap=400,repeatLimit=1;
-const toggleBtn=document.getElementById('toggleBtn');
-
-function prepareTTS(text){
-  sentences=text.match(/[^.!?]+[.!?]*/g)||[text];
-  i=0;
-  repeat=0;
-}
-
-function toggle(){
-  stopFlag?start():stop();
-}
-
-function start(){
-  if(!sentences.length)return;
-
-  stopFlag=false;
-  skip=false;
-  back=false;
-
-  wordGap=+document.getElementById('normalGap').value||400;
-  repeatLimit=+document.getElementById('repeatCount').value||1;
-
-  toggleBtn.innerText='Stop TTS';
-  speechSynthesis.cancel();
-  run();
-}
-
-function run(){
-  if(stopFlag)return;
-  if(i<0)i=0;
-
-  if(i>=sentences.length){
-    stop();
-    i=0;
-    return;
-  }
-
-  const words=sentences[i].trim().split(/\s+/);
-  let w=0;
-
-  function speakWord(){
-    if(stopFlag)return;
-
-    if(skip){
-      skip=false;
-      repeat=0;
-      i++;
-      run();
-      return;
-    }
-
-    if(back){
-      back=false;
-      repeat=0;
-      i--;
-      run();
-      return;
-    }
-
-    if(w>=words.length){
-      repeat++;
-      const gap=+document.getElementById('sentenceGap').value||1200;
-
-      if(repeat<repeatLimit){
-        setTimeout(()=>{
-          w=0;
-          speakWord();
-        },gap);
-      }else{
-        repeat=0;
-        i++;
-        setTimeout(run,gap);
-      }
-
-      return;
-    }
-
-    const utter=new SpeechSynthesisUtterance(words[w++]);
-    utter.onend=()=>setTimeout(speakWord,wordGap);
-    utter.onerror=()=>setTimeout(speakWord,wordGap);
-    speechSynthesis.speak(utter);
-  }
-
-  speakWord();
-}
-
-function stop(){
-  stopFlag=true;
-  speechSynthesis.cancel();
-
-  if(toggleBtn){
-    toggleBtn.innerText='Start TTS';
-  }
-}
-
-function next(){
-  skip=true;
-  speechSynthesis.cancel();
-}
-
-function prev(){
-  back=true;
-  speechSynthesis.cancel();
-}
-
-function clearAll(){
-  document.getElementById('prompt').value='';
-  document.getElementById('output').textContent='';
-  document.getElementById('ai-image').replaceChildren();
-  document.getElementById('status').textContent='';
-  sentences=[];
-  i=0;
-  repeat=0;
-  stop();
-}
-
-function printReceipt(){
-  const text=document.getElementById('output').textContent.trim();
-
-  if(!text||
-     text==='AI response appears here...'||
-     text==='Thinking...'){
-    alert('There is no AI answer to print yet.');
-    return;
-  }
-
-  const ESC='\x1B';
-  const GS='\x1D';
-
-  const receipt=
-    ESC+'@'+
-    ESC+'a\x01'+
-    ESC+'E\x01'+
-    'AI RESPONSE\n'+
-    ESC+'E\x00'+
-    ESC+'a\x00'+
-    GS+'!\x00'+
-    '\n'+text+'\n\n\n'+
-    GS+'V\x41\x03';
-
-  const bytes=new TextEncoder().encode(receipt);
-  let binary='';
-
-  for(const byte of bytes){
-    binary+=String.fromCharCode(byte);
-  }
-
-  location.href='rawbt:base64,'+btoa(binary);
-}
-
-async function printGeneratedImage(){
-  const image=document.querySelector('#ai-image img');
-
-  if(!image||!image.src){
-    alert('There is no generated image to print yet.');
-    return;
-  }
-
-  try{
-    await image.decode();
-
-    const ESC='\x1B';
-    const GS='\x1D';
-
-    // 384 dots = 58 mm printer
-    // 576 dots = 80 mm printer
-    const printerWidth=576;
-
-    const printerHeight=Math.max(
-      1,
-      Math.round(
-        image.naturalHeight*(printerWidth/image.naturalWidth)
-      )
-    );
-
-    const printCanvas=document.createElement('canvas');
-    printCanvas.width=printerWidth;
-    printCanvas.height=printerHeight;
-
-    const context=printCanvas.getContext('2d',{
-      willReadFrequently:true
-    });
-
-    context.fillStyle='#ffffff';
-    context.fillRect(0,0,printerWidth,printerHeight);
-
-    context.drawImage(
-      image,
-      0,0,image.naturalWidth,image.naturalHeight,
-      0,0,printerWidth,printerHeight
-    );
-
-    const bytes=[];
-    const addText=text=>{
-      for(let i=0;i<text.length;i++){
-        bytes.push(text.charCodeAt(i)&255);
-      }
-    };
-
-    addText(ESC+'@');
-    addText(ESC+'a\x01');
-    addText('GENERATED IMAGE\n\n');
-
-    addImageRaster(printCanvas,bytes);
-
-    addText('\n\n\n'+GS+'V\x41\x03');
-
-    let binary='';
-    for(const byte of bytes){
-      binary+=String.fromCharCode(byte);
-    }
-
-    location.href='rawbt:base64,'+btoa(binary);
-  }catch(error){
-    alert('Could not prepare the image: '+error.message);
-  }
-}
-
-function addImageRaster(canvas,bytes){
-  const width=canvas.width;
-  const height=canvas.height;
-  const bytesPerRow=Math.ceil(width/8);
-
-  const context=canvas.getContext('2d',{
-    willReadFrequently:true
-  });
-
-  const pixels=context.getImageData(
-    0,0,width,height
-  ).data;
-
-  // GS v 0: ESC/POS raster bit image
-  bytes.push(29,ord('v'),ord('0'),0);
-
-  bytes.push(
-    bytesPerRow&255,
-    (bytesPerRow>>8)&255
-  );
-
-  bytes.push(
-    height&255,
-    (height>>8)&255
-  );
-
-  for(let y=0;y<height;y++){
-    for(let x=0;x<bytesPerRow;x++){
-      let byte=0;
-
-      for(let bit=0;bit<8;bit++){
-        const pixelX=x*8+bit;
-        if(pixelX>=width)continue;
-
-        const index=(y*width+pixelX)*4;
-        const r=pixels[index];
-        const g=pixels[index+1];
-        const b=pixels[index+2];
-
-        const luminance=(r*299+g*587+b*114)/1000;
-
-        if(luminance<128){
-          byte|=1<<(7-bit);
-        }
-      }
-
-      bytes.push(byte);
-    }
-  }
-}
-
-function ord(character){
-  return character.charCodeAt(0);
-}
-
-async function copyAiAnswer(){
-  const text=document.getElementById('output').textContent.trim();
-
-  if(!text||
-     text==='AI response appears here...'||
-     text==='Thinking...'){
-    return;
-  }
-
-  try{
-    await navigator.clipboard.writeText(text);
-  }catch(error){
-    const helper=document.createElement('textarea');
-    helper.value=text;
-    document.body.appendChild(helper);
-    helper.select();
-    document.execCommand('copy');
-    helper.remove();
-  }
-}
-
-document.addEventListener('keydown',e=>{
-  const prompt=document.getElementById('prompt');
-  const k=e.key.toLowerCase();
-
-  if(k==='s'&&document.activeElement!==prompt){
-    sendMessage();
-  }
-
-  if(k==='t'&&document.activeElement!==prompt){
-    toggle();
-  }
-
-  if(k==='l'&&document.activeElement!==prompt){
-    e.preventDefault();
-    clearAll();
-    prompt.focus();
-  }
-
-  if(k==='k'&&document.activeElement!==prompt){
-    next();
-  }
-
-  if(k==='j'&&document.activeElement!==prompt){
-    prev();
-  }
-
-  if(k==='b'&&document.activeElement!==prompt){
-    e.preventDefault();
-    copyAiAnswer();
-  }
-
-  if(k==='p'&&document.activeElement!==prompt){
-    e.preventDefault();
-    printReceipt();
-  }
-
-  if(k==='h'&&document.activeElement!==prompt){
-    e.preventDefault();
-    printGeneratedImage();
-  }
-
-  if(e.key==='F2'&&document.activeElement!==prompt){
-    const selected=prompt.value.substring(
-      prompt.selectionStart,
-      prompt.selectionEnd
-    );
-
-    selected.split(/\s+/).forEach((word,n)=>{
-      setTimeout(()=>{
-        speechSynthesis.speak(
-          new SpeechSynthesisUtterance(word)
-        );
-      },n*500);
-    });
-  }
-
-  if(e.key===' '&&document.activeElement!==prompt){
-    e.preventDefault();
-
-    speechSynthesis.paused?
-      speechSynthesis.resume():
-      speechSynthesis.pause();
-  }
-
-  if(/^[0-9]$/.test(e.key)){
+  if(/^[0-9]$/.test(e.key)&&!isEditing){
     wordGap=parseInt(e.key)*1000;
   }
 });
