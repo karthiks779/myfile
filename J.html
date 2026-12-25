@@ -455,7 +455,6 @@ async function copyAiAnswer(){
   }catch(error){
     const helper=document.createElement('textarea');
     helper.value=text;
-    helper.textContent=text;
     document.body.appendChild(helper);
     helper.select();
     document.execCommand('copy');
@@ -519,7 +518,7 @@ document.addEventListener('keydown',e=>{
   }
 
   if(key==='b'&&!isEditing){
-    e.preventEvent();
+    e.preventDefault();
     copyAiAnswer();
   }
 
